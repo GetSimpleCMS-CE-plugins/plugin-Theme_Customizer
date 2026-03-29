@@ -222,5 +222,5 @@ $i18n = array(
 'HELP_SUPPORT_4' => 'Verify file permissions on /data/other/theme-customizer/ and /data/uploads/',
 'HELP_SUPPORT_5' => 'Make sure your template.php uses tc_get_option() to retrieve settings',
 'HELP_SUPPORT_6' => 'Test with a simple color or text setting first before complex features',
-
+'PAGE_HOME' => 'Home',
 );

@@ -221,5 +221,5 @@ $i18n = array(
 'HELP_SUPPORT_4' => 'Überprüfen Sie die Dateiberechtigungen für /data/other/theme-customizer/ und /data/uploads/',
 'HELP_SUPPORT_5' => 'Stellen Sie sicher, dass Ihre template.php tc_get_option() verwendet, um Einstellungen abzurufen',
 'HELP_SUPPORT_6' => 'Testen Sie zuerst mit einer einfachen Farb- oder Texteinstellung, bevor Sie komplexe Funktionen verwenden',
-
+'PAGE_HOME  ' => 'Startseite',
 );

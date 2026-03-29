@@ -220,6 +220,6 @@ $i18n = array(
 'HELP_SUPPORT_4' => 'Zweryfikuj uprawnienia plików w /data/other/theme-customizer/ i /data/uploads/',
 'HELP_SUPPORT_5' => 'Upewnij się, że twój template.php używa tc_get_option() do pobierania ustawień',
 'HELP_SUPPORT_6' => 'Najpierw przetestuj proste ustawienie koloru lub tekstu przed złożonymi funkcjami',
-
+'PAGE_HOME' => 'Strona główna',
 
 );
