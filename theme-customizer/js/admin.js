@@ -36,13 +36,13 @@ function debounce(callback, wait) {
     // ================================================================
     function initCustomizer() {
         const customizer = {
-            settings:       tcCustomizer.settings || {},
-            hasChanges:     false,
-            iframe:         null,
-            previewWindow:  null,
+            settings:        tcCustomizer.settings || {},
+            hasChanges:      false,
+            iframe:          null,
+            previewWindow:   null,
             debouncedReload: null,
-            quillTimeout:   null,
-            quillEditors:   {},
+            quillTimeout:    null,
+            quillEditors:    {},
 
             init: function() {
                 this.cacheElements();
@@ -60,7 +60,6 @@ function debounce(callback, wait) {
                 this.initIframe();
                 this.initSectionNavigation();
                 this.initDeviceSwitcher();
-                this.initQuillEditors();
 
                 console.log('Theme Customizer initialized');
             },
@@ -84,7 +83,6 @@ function debounce(callback, wait) {
                 const self = this;
 
                 this.elements.inputs.forEach(function(input) {
-                    // Skip Quill hidden textareas
                     if (input.classList.contains('tc-quill-textarea')) return;
 
                     if (input.type === 'text' || input.type === 'textarea' || input.tagName.toLowerCase() === 'textarea') {
@@ -132,62 +130,6 @@ function debounce(callback, wait) {
                 });
             },
 
-            // ── Quill ──────────────────────────────────────────────────
-            initQuillEditors: function() {
-                const self = this;
-
-                if (typeof Quill === 'undefined') {
-                    setTimeout(function() { self.initQuillEditors(); }, 500);
-                    return;
-                }
-
-                document.querySelectorAll('.tc-quill-editor').forEach(function(editorDiv) {
-                    const settingId = editorDiv.getAttribute('data-setting-id');
-                    const textarea  = document.getElementById('textarea_' + settingId);
-
-                    if (!textarea) {
-                        console.error('Quill: textarea not found for', settingId);
-                        return;
-                    }
-
-                    const quill = new Quill('#' + editorDiv.id, {
-                        theme: 'snow',
-                        placeholder: 'Enter content...',
-                        modules: {
-                            toolbar: [
-                                [{ header: [2, 3, false] }],
-                                ['bold', 'italic', 'underline'],
-                                [{ list: 'ordered' }, { list: 'bullet' }],
-                                [{ align: [] }],
-                                ['link'],
-                                ['clean']
-                            ]
-                        }
-                    });
-
-                    if (textarea.value) {
-                        quill.root.innerHTML = textarea.value;
-                    }
-
-                    self.quillEditors[settingId] = quill;
-
-                    quill.on('text-change', function() {
-                        const html = quill.root.innerHTML;
-                        textarea.value = html;
-                        self.settings[settingId] = html;
-                        self.markAsChanged();
-                        self.updateResetButton(settingId, html);
-
-                        clearTimeout(self.quillTimeout);
-                        self.quillTimeout = setTimeout(function() {
-                            self.applySettingToPreview(settingId, html);
-                        }, 1000);
-                    });
-
-                    console.log('✅ Quill initialized:', settingId);
-                });
-            },
-
             // ── Section navigation ─────────────────────────────────────
             initSectionNavigation: function() {
                 const self = this;
@@ -206,14 +148,12 @@ function debounce(callback, wait) {
             openSection: function(sectionId) {
                 const nav = document.querySelector('.tc-sections-nav');
                 if (nav) nav.style.display = 'none';
-
                 const panel = document.getElementById('section-panel-' + sectionId);
                 if (panel) panel.classList.add('active');
             },
 
             closeSection: function() {
                 this.elements.sectionPanels.forEach(p => p.classList.remove('active'));
-
                 const nav = document.querySelector('.tc-sections-nav');
                 if (nav) {
                     nav.style.display = '';
@@ -235,12 +175,9 @@ function debounce(callback, wait) {
 
             switchDevice: function(device) {
                 if (!this.elements.previewWrapper) return;
-
                 this.elements.deviceBtns.forEach(b => b.classList.remove('active'));
-
                 const activeBtn = document.querySelector('.tc-device-btn[data-device="' + device + '"]');
                 if (activeBtn) activeBtn.classList.add('active');
-
                 this.elements.previewWrapper.className = 'tc-preview-wrapper';
                 if (device !== 'desktop') {
                     this.elements.previewWrapper.classList.add('device-' + device);
@@ -253,6 +190,9 @@ function debounce(callback, wait) {
                 if (!this.elements.iframe) return;
 
                 this.elements.iframe.addEventListener('load', function() {
+                    // Ignoruj about:blank
+                    if (this.src === 'about:blank' || this.contentWindow.location.href === 'about:blank') return;
+
                     self.iframe = this;
 
                     try {
@@ -277,6 +217,9 @@ function debounce(callback, wait) {
                         console.error('Cannot access iframe content:', e);
                     }
                 });
+
+                // FIX: pierwsze załadowanie przez sesję
+                this.reloadPreviewWithSettings();
             },
 
             saveIframeScroll: function() {
@@ -364,7 +307,6 @@ function debounce(callback, wait) {
                 const input = controlItem.querySelector('.tc-input');
                 if (!input) return;
 
-                // Quill editor
                 if (this.quillEditors && this.quillEditors[settingId]) {
                     this.quillEditors[settingId].root.innerHTML = defaultValue;
                     const textarea = document.getElementById('textarea_' + settingId);
@@ -390,13 +332,11 @@ function debounce(callback, wait) {
                     const display = input.parentElement.querySelector('.tc-range-value');
                     if (display) display.textContent = defaultValue;
                 }
-
                 if (input.type === 'color') {
                     const colorInput = input.parentElement.querySelector('.tc-color-input');
                     if (colorInput) colorInput.value = defaultValue;
                 }
 
-                // Image thumbnail reset
                 const imageControl = controlItem.querySelector('.tc-image-control');
                 if (imageControl) {
                     const thumb = imageControl.querySelector('.tc-image-thumb');
@@ -452,50 +392,64 @@ function debounce(callback, wait) {
             },
 
             applySettingToPreview: function(settingId, value) {
-                if (!this.previewWindow) return;
-                try {
-                    this.debouncedReload();
-                } catch (e) {
-                    console.error('Error applying setting to preview:', e);
-                }
+                this.debouncedReload();
             },
 
+            // FIX: przez sesję PHP zamiast GET params w URL
             reloadPreviewWithSettings: function() {
                 if (!this.elements.iframe) return;
 
+                const self = this;
                 this.saveIframeScroll();
 
-                const baseUrl = this.elements.iframe.src.split('?')[0].split('#')[0];
-                const params  = new URLSearchParams();
-
-                params.append('tc_preview', '1');
-
-                const savedScroll = localStorage.getItem('tc_preview_scroll');
-                if (savedScroll && parseInt(savedScroll) >= 0) {
-                    params.append('tc_scroll', savedScroll);
-                }
-
-                for (const [key, value] of Object.entries(this.settings)) {
-                    if (value !== null && value !== undefined && value !== '') {
-                        params.append('tc_' + key, value);
+                // Sync CKEditor
+                if (typeof CKEDITOR !== 'undefined') {
+                    for (var name in CKEDITOR.instances) {
+                        if (!CKEDITOR.instances.hasOwnProperty(name)) continue;
+                        var editor = CKEDITOR.instances[name];
+                        var sid    = editor.element.$.getAttribute('data-setting-id');
+                        if (sid) self.settings[sid] = editor.getData();
                     }
                 }
 
-                this.elements.iframe.src = baseUrl + '?' + params.toString();
+                const formData = new FormData();
+                formData.append('tc_preview_store', '1');
+                for (const [key, value] of Object.entries(this.settings)) {
+                    formData.append('settings[' + key + ']', value !== null && value !== undefined ? value : '');
+                }
+
+                const savedScroll = localStorage.getItem('tc_preview_scroll') || '0';
+                const pageSelector = document.getElementById('tc-page-selector');
+                const baseUrl = pageSelector
+                    ? pageSelector.value.split('?')[0]
+                    : (tcCustomizer.siteUrl + '');
+
+                fetch(tcCustomizer.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (!data.success) {
+                            console.warn('TC: preview store failed', data);
+                            return;
+                        }
+                        const url = baseUrl + '?tc_preview=1&tc_scroll=' + savedScroll + '&_t=' + Date.now();
+                        self.elements.iframe.src = url;
+                    })
+                    .catch(err => {
+                        console.error('TC: preview store error', err);
+                    });
             },
 
             markAsChanged: function() {
                 this.hasChanges = true;
-
                 if (this.elements.unsavedNotice) {
                     this.elements.unsavedNotice.classList.add('show');
                 }
-
                 if (this.elements.publishBtn) {
                     this.elements.publishBtn.style.animation = 'pulse 1s ease-in-out';
                 }
             },
 
+            // FIX: sync CKEditor przed zapisem
             publishChanges: function() {
                 const self = this;
 
@@ -506,13 +460,21 @@ function debounce(callback, wait) {
 
                 if (!this.elements.publishBtn) return;
 
-                // Sync Quill editors before save
+                // Sync Quill
                 Object.keys(this.quillEditors).forEach(function(settingId) {
                     const editor = self.quillEditors[settingId];
-                    if (editor) {
-                        self.settings[settingId] = editor.root.innerHTML;
-                    }
+                    if (editor) self.settings[settingId] = editor.root.innerHTML;
                 });
+
+                // Sync CKEditor
+                if (typeof CKEDITOR !== 'undefined') {
+                    for (var name in CKEDITOR.instances) {
+                        if (!CKEDITOR.instances.hasOwnProperty(name)) continue;
+                        var editor = CKEDITOR.instances[name];
+                        var sid    = editor.element.$.getAttribute('data-setting-id');
+                        if (sid) self.settings[sid] = editor.getData();
+                    }
+                }
 
                 this.elements.publishBtn.disabled = true;
                 this.elements.publishBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving...';
@@ -522,10 +484,10 @@ function debounce(callback, wait) {
                 formData.append('nonce', tcCustomizer.nonce);
 
                 for (const [key, value] of Object.entries(this.settings)) {
-                    formData.append('settings[' + key + ']', value);
+                    formData.append('settings[' + key + ']', value !== null && value !== undefined ? value : '');
                 }
 
-                fetch(tcCustomizer.ajaxUrl, { method: 'POST', body: formData })
+                fetch(tcCustomizer.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' })
                     .then(r => r.json())
                     .then(data => {
                         if (data.success) {
@@ -534,10 +496,6 @@ function debounce(callback, wait) {
                                 self.elements.unsavedNotice.classList.remove('show');
                             }
                             self.showNotification('Settings saved successfully!', 'success');
-                            setTimeout(function() {
-                                const baseUrl = self.elements.iframe.src.split('?')[0];
-                                self.elements.iframe.src = baseUrl;
-                            }, 500);
                         } else {
                             self.showNotification(data.message || 'Error saving settings', 'error');
                         }
@@ -589,7 +547,6 @@ function debounce(callback, wait) {
     //  IMAGE UPLOADER
     // ================================================================
     function initImageUploaders() {
-        // Upload button
         document.addEventListener('click', function(e) {
             if (!e.target.closest('.tc-image-btn')) return;
             e.preventDefault();
@@ -611,7 +568,6 @@ function debounce(callback, wait) {
             fileInput.click();
         });
 
-        // Remove button
         document.addEventListener('click', function(e) {
             if (!e.target.closest('.tc-remove-image')) return;
             e.preventDefault();
@@ -692,146 +648,135 @@ function debounce(callback, wait) {
     // ================================================================
     //  MEDIA BROWSER
     // ================================================================
-function initMediaBrowser() {
-    let currentTarget = null;
-    let selectedUrl   = null;
-    let allFiles      = [];
+    function initMediaBrowser() {
+        let currentTarget = null;
+        let selectedUrl   = null;
+        let allFiles      = [];
 
-    function closeModal() {
-        const modal = document.getElementById('tc-media-modal');
-        if (modal) modal.style.display = 'none';
-        currentTarget = null;
-        selectedUrl   = null;
-    }
-
-    // ── Browse click — capture phase omija stopPropagation GS ──
-    document.addEventListener('click', function(e) {
-        const btn = e.target.closest('.tc-media-browse-btn');
-        if (!btn) return;
-
-        e.preventDefault();
-
-        const modal     = document.getElementById('tc-media-modal');
-        const body      = document.getElementById('tc-media-modal-body');
-        const search    = document.getElementById('tc-media-search');
-        const selName   = document.getElementById('tc-media-selected-name');
-        const selectBtn = document.getElementById('tc-media-select-btn');
-
-        if (!modal) { console.error('TC: modal not found'); return; }
-
-        currentTarget       = btn.getAttribute('data-target');
-        selectedUrl         = null;
-        allFiles            = [];
-        selectBtn.disabled  = true;
-        selName.textContent = 'No file selected';
-        search.value        = '';
-        modal.style.display = 'block';
-        body.innerHTML      = '<div class="tc-media-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
-
-        fetch(tcCustomizer.ajaxUrl + '&tc_media_browser=1', { credentials: 'same-origin' })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (data.success) {
-                    allFiles = data.files;
-                    renderFiles(body, selName, selectBtn);
-                } else {
-                    body.innerHTML = '<div class="tc-media-empty"><i class="fa fa-exclamation-circle"></i><p>' + (data.message || 'Error') + '</p></div>';
-                }
-            })
-            .catch(function(err) {
-                body.innerHTML = '<div class="tc-media-empty"><i class="fa fa-exclamation-circle"></i><p>Error: ' + err.message + '</p></div>';
-            });
-
-    }, true); // ← capture phase
-
-    // ── Select button ──────────────────────────────────────────
-    document.addEventListener('click', function(e) {
-        if (!e.target.closest('#tc-media-select-btn')) return;
-        if (!selectedUrl || !currentTarget) return;
-
-        const input = document.getElementById(currentTarget);
-        if (input) {
-            input.value = selectedUrl;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            const wrapper = input.closest('.tc-image-control');
-            if (wrapper) showImageThumbnail(wrapper, selectedUrl);
-        }
-
-        if (window.tcCustomizerInstance) {
-            window.tcCustomizerInstance.settings[currentTarget] = selectedUrl;
-            window.tcCustomizerInstance.markAsChanged();
-            window.tcCustomizerInstance.applySettingToPreview(currentTarget, selectedUrl);
-        }
-
-        closeModal();
-    }, true);
-
-    // ── Search ─────────────────────────────────────────────────
-    document.addEventListener('input', function(e) {
-        if (e.target.id !== 'tc-media-search') return;
-        const q    = e.target.value.toLowerCase();
-        const body = document.getElementById('tc-media-modal-body');
-        const selN = document.getElementById('tc-media-selected-name');
-        const selB = document.getElementById('tc-media-select-btn');
-        renderFiles(body, selN, selB, allFiles.filter(function(f) {
-            return f.name.toLowerCase().indexOf(q) !== -1;
-        }));
-    }, true);
-
-    // ── Close buttons + overlay ────────────────────────────────
-    document.addEventListener('click', function(e) {
-        if (e.target.closest('#tc-media-modal-close') ||
-            e.target.closest('#tc-media-cancel-btn')  ||
-            e.target.classList.contains('tc-media-modal-overlay')) {
-            closeModal();
-        }
-    }, true);
-
-    // ── ESC ────────────────────────────────────────────────────
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape') {
+        function closeModal() {
             const modal = document.getElementById('tc-media-modal');
-            if (modal && modal.style.display !== 'none') closeModal();
-        }
-    });
-
-    // ── Render grid ────────────────────────────────────────────
-    function renderFiles(body, selName, selectBtn, files) {
-        files = files || allFiles;
-
-        if (!files.length) {
-            body.innerHTML = '<div class="tc-media-empty"><i class="fa fa-images"></i><p>No images found in data/uploads/</p></div>';
-            return;
+            if (modal) modal.style.display = 'none';
+            currentTarget = null;
+            selectedUrl   = null;
         }
 
-        body.innerHTML = '';
+        document.addEventListener('click', function(e) {
+            const btn = e.target.closest('.tc-media-browse-btn');
+            if (!btn) return;
+            e.preventDefault();
 
-        files.forEach(function(file) {
-            const item       = document.createElement('div');
-            item.className   = 'tc-media-item';
-            item.dataset.url = file.url;
-            item.innerHTML   =
-                '<img src="' + file.url + '" alt="' + file.name + '" loading="lazy">' +
-                '<div class="tc-media-item-name">' + file.name + '</div>';
+            const modal     = document.getElementById('tc-media-modal');
+            const body      = document.getElementById('tc-media-modal-body');
+            const search    = document.getElementById('tc-media-search');
+            const selName   = document.getElementById('tc-media-selected-name');
+            const selectBtn = document.getElementById('tc-media-select-btn');
 
-            item.addEventListener('click', function() {
-                body.querySelectorAll('.tc-media-item').forEach(function(i) {
-                    i.classList.remove('selected');
+            if (!modal) { console.error('TC: modal not found'); return; }
+
+            currentTarget       = btn.getAttribute('data-target');
+            selectedUrl         = null;
+            allFiles            = [];
+            selectBtn.disabled  = true;
+            selName.textContent = 'No file selected';
+            search.value        = '';
+            modal.style.display = 'block';
+            body.innerHTML      = '<div class="tc-media-loading"><i class="fa fa-spinner fa-spin"></i> Loading...</div>';
+
+            fetch(tcCustomizer.ajaxUrl + '&tc_media_browser=1', { credentials: 'same-origin' })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        allFiles = data.files;
+                        renderFiles(body, selName, selectBtn);
+                    } else {
+                        body.innerHTML = '<div class="tc-media-empty"><i class="fa fa-exclamation-circle"></i><p>' + (data.message || 'Error') + '</p></div>';
+                    }
+                })
+                .catch(err => {
+                    body.innerHTML = '<div class="tc-media-empty"><i class="fa fa-exclamation-circle"></i><p>Error: ' + err.message + '</p></div>';
                 });
-                item.classList.add('selected');
-                selectedUrl         = file.url;
-                selName.textContent = file.name;
-                selectBtn.disabled  = false;
-            });
 
-            item.addEventListener('dblclick', function() {
-                document.getElementById('tc-media-select-btn').click();
-            });
+        }, true);
 
-            body.appendChild(item);
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('#tc-media-select-btn')) return;
+            if (!selectedUrl || !currentTarget) return;
+
+            const input = document.getElementById(currentTarget);
+            if (input) {
+                input.value = selectedUrl;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                const wrapper = input.closest('.tc-image-control');
+                if (wrapper) showImageThumbnail(wrapper, selectedUrl);
+            }
+
+            if (window.tcCustomizerInstance) {
+                window.tcCustomizerInstance.settings[currentTarget] = selectedUrl;
+                window.tcCustomizerInstance.markAsChanged();
+                window.tcCustomizerInstance.applySettingToPreview(currentTarget, selectedUrl);
+            }
+
+            closeModal();
+        }, true);
+
+        document.addEventListener('input', function(e) {
+            if (e.target.id !== 'tc-media-search') return;
+            const q    = e.target.value.toLowerCase();
+            const body = document.getElementById('tc-media-modal-body');
+            const selN = document.getElementById('tc-media-selected-name');
+            const selB = document.getElementById('tc-media-select-btn');
+            renderFiles(body, selN, selB, allFiles.filter(f => f.name.toLowerCase().indexOf(q) !== -1));
+        }, true);
+
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('#tc-media-modal-close') ||
+                e.target.closest('#tc-media-cancel-btn')  ||
+                e.target.classList.contains('tc-media-modal-overlay')) {
+                closeModal();
+            }
+        }, true);
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                const modal = document.getElementById('tc-media-modal');
+                if (modal && modal.style.display !== 'none') closeModal();
+            }
         });
+
+        function renderFiles(body, selName, selectBtn, files) {
+            files = files || allFiles;
+
+            if (!files.length) {
+                body.innerHTML = '<div class="tc-media-empty"><i class="fa fa-images"></i><p>No images found in data/uploads/</p></div>';
+                return;
+            }
+
+            body.innerHTML = '';
+
+            files.forEach(function(file) {
+                const item       = document.createElement('div');
+                item.className   = 'tc-media-item';
+                item.dataset.url = file.url;
+                item.innerHTML   =
+                    '<img src="' + file.url + '" alt="' + file.name + '" loading="lazy">' +
+                    '<div class="tc-media-item-name">' + file.name + '</div>';
+
+                item.addEventListener('click', function() {
+                    body.querySelectorAll('.tc-media-item').forEach(i => i.classList.remove('selected'));
+                    item.classList.add('selected');
+                    selectedUrl         = file.url;
+                    selName.textContent = file.name;
+                    selectBtn.disabled  = false;
+                });
+
+                item.addEventListener('dblclick', function() {
+                    document.getElementById('tc-media-select-btn').click();
+                });
+
+                body.appendChild(item);
+            });
+        }
     }
-}
 
     // ================================================================
     //  SHARED HELPERS
@@ -852,7 +797,7 @@ function initMediaBrowser() {
 
 })();
 
-// ── CSS Animations ────────────────────────────────────────────────────
+// ── CSS Animations ──────────────────────────────────────────────────
 const style = document.createElement('style');
 style.textContent = `
     @keyframes slideInRight {

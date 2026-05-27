@@ -3,6 +3,8 @@
 # Prevent direct access
 if (!defined('IN_GS')) { die('You cannot load this file directly!'); }
 
+ 
+
 # Plugin info
 $thisfile = basename(__FILE__, ".php");
 
@@ -19,7 +21,7 @@ i18n_merge(TC_PLUGIN_ID) || i18n_merge(TC_PLUGIN_ID, 'en_US');
 register_plugin(
     $thisfile,
     i18n_r(TC_PLUGIN_ID . '/PLUGIN_NAME'),
-    '2.0',
+    '3.0',
     'Multicolor',
     'https://ko-fi.com/multicolorplugins',
     i18n_r(TC_PLUGIN_ID . '/PLUGIN_DESC'),
@@ -49,25 +51,25 @@ if (!file_exists(TC_DATA_PATH)) {
 require_once(TC_PLUGIN_PATH . 'inc/class.customizer.php');
 
 # Global variables for API
-$tc_customizer_instance = null;
+$tc_customizer_instance  = null;
+$tc_preview_overrides    = null;
 
 
 /**
- * Auto-override tc_get_option in preview mode
+ * FIX: Auto-override tc_get_option in preview mode — przez sesję zamiast GET
  */
 add_action('index-pretemplate', 'tc_auto_preview_override', 1);
 
 function tc_auto_preview_override() {
-    if (isset($_GET['tc_preview']) && $_GET['tc_preview'] == '1') {
-        global $tc_preview_overrides;
-        $tc_preview_overrides = array();
+    if (!isset($_GET['tc_preview']) || $_GET['tc_preview'] != '1') return;
 
-        foreach ($_GET as $key => $value) {
-            if (strpos($key, 'tc_') === 0 && $key !== 'tc_preview') {
-                $setting_id = substr($key, 3);
-                $tc_preview_overrides[$setting_id] = $value;
-            }
-        }
+  if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    @session_start();
+}
+
+    if (!empty($_SESSION['tc_preview_data'])) {
+        global $tc_preview_overrides;
+        $tc_preview_overrides = $_SESSION['tc_preview_data'];
     }
 }
 
@@ -105,12 +107,41 @@ function tc_intercept_ajax() {
         exit;
     }
 
+    // ── FIX: Preview Store — zapis ustawień do sesji ───────────────
+    if (isset($_POST['tc_preview_store'])) {
+        while (ob_get_level()) ob_end_clean();
+        tc_handle_preview_store();
+        exit;
+    }
+
     // ── Save / Preview AJAX ────────────────────────────────────────
     if (!empty($_POST['tc_ajax_action'])) {
         while (ob_get_level()) ob_end_clean();
         tc_ajax_handler();
         exit;
     }
+}
+
+
+/**
+ * FIX: Store preview settings in PHP session (zamiast GET — brak limitu URL)
+ */
+function tc_handle_preview_store() {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-cache, must-revalidate');
+
+    if (!cookie_check()) {
+        echo json_encode(array('success' => false, 'message' => 'Not authorized'));
+        exit;
+    }
+
+    if (session_status() === PHP_SESSION_NONE) session_start();
+
+    $data = isset($_POST['settings']) ? $_POST['settings'] : array();
+    $_SESSION['tc_preview_data'] = $data;
+
+    echo json_encode(array('success' => true, 'count' => count($data)));
+    exit;
 }
 
 
@@ -148,7 +179,6 @@ function tc_handle_media_browser() {
             $ext = strtolower(pathinfo($file->getFilename(), PATHINFO_EXTENSION));
             if (!in_array($ext, $allowed)) continue;
 
-            // Build relative path (subfolder support)
             $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($upload_path)));
             $relative = ltrim($relative, '/');
 
@@ -161,7 +191,6 @@ function tc_handle_media_browser() {
             );
         }
 
-        // Sort by name
         usort($files, function($a, $b) {
             return strcasecmp($a['name'], $b['name']);
         });
@@ -193,8 +222,7 @@ function tc_handle_image_upload() {
         exit;
     }
 
-    $file = $_FILES['tc_image'];
-
+    $file     = $_FILES['tc_image'];
     $allowed  = array('jpg', 'jpeg', 'png', 'gif', 'webp', 'svg');
     $filename = $file['name'];
     $ext      = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
@@ -260,13 +288,23 @@ function tc_get_customizer() {
     return $tc_customizer_instance;
 }
 
-function tc_get_option($id, $default = '') { return tc_get_customizer()->getSetting($id, $default); }
-function tc_set_option($id, $value)        { return tc_get_customizer()->setSetting($id, $value); }
-function tc_add_panel($id, $args = array()) { return tc_get_customizer()->addPanel($id, $args); }
-function tc_add_section($id, $args = array()) { return tc_get_customizer()->addSection($id, $args); }
-function tc_add_setting($id, $args = array()) { return tc_get_customizer()->addSetting($id, $args); }
-function tc_add_control($id, $args = array()) { return tc_get_customizer()->addControl($id, $args); }
-function tc_remove($type, $id) { return tc_get_customizer()->remove($type, $id); }
+/**
+ * FIX: tc_get_option — czyta z session overrides w trybie preview
+ */
+function tc_get_option($id, $default = '') {
+    global $tc_preview_overrides;
+    if (isset($tc_preview_overrides[$id])) {
+        return $tc_preview_overrides[$id];
+    }
+    return tc_get_customizer()->getSetting($id, $default);
+}
+
+function tc_set_option($id, $value)           { return tc_get_customizer()->setSetting($id, $value); }
+function tc_add_panel($id, $args = array())    { return tc_get_customizer()->addPanel($id, $args); }
+function tc_add_section($id, $args = array())  { return tc_get_customizer()->addSection($id, $args); }
+function tc_add_setting($id, $args = array())  { return tc_get_customizer()->addSetting($id, $args); }
+function tc_add_control($id, $args = array())  { return tc_get_customizer()->addControl($id, $args); }
+function tc_remove($type, $id)                 { return tc_get_customizer()->remove($type, $id); }
 
 
 /**
@@ -315,6 +353,10 @@ function tc_ajax_handler() {
         }
 
         if ($_POST['tc_ajax_action'] === 'save_final') {
+            // FIX: wyczyść sesję po zapisaniu
+            if (session_status() === PHP_SESSION_NONE) session_start();
+            unset($_SESSION['tc_preview_data']);
+
             if ($customizer->save()) {
                 echo json_encode(array(
                     'success' => true,
@@ -390,16 +432,17 @@ function tc_render_control_live($id, $control) {
         case 'textarea':
             echo '<textarea rows="4" ' . $attrs_string . '>' . htmlspecialchars($value) . '</textarea>';
             break;
-case 'tinymce':
-case 'wysiwyg':
-case 'editor':
-    $editor_id = 'cke_field_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $id);
-    echo '<div class="tc-quill-wrapper">';
-    echo '<textarea id="' . $editor_id . '" class="tc-cke-editor" data-setting-id="' . $id . '">'
-         . $value   
-         . '</textarea>';
-    echo '</div>';
-    break;
+
+        case 'tinymce':
+        case 'wysiwyg':
+        case 'editor':
+            $editor_id = 'cke_field_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $id);
+            echo '<div class="tc-quill-wrapper">';
+            echo '<textarea id="' . $editor_id . '" class="tc-cke-editor" data-setting-id="' . $id . '">'
+                 . $value
+                 . '</textarea>';
+            echo '</div>';
+            break;
 
         case 'checkbox':
             echo '<label class="tc-checkbox-wrapper">';
@@ -460,32 +503,20 @@ case 'editor':
             echo '</div>';
             break;
 
-        // ── IMAGE / MEDIA ── z Browse + Upload ──────────────────────
         case 'image':
         case 'media':
             $current_value = htmlspecialchars($value);
             echo '<div class="tc-image-control">';
-
-            // URL input
             echo '<input type="text" id="' . $id . '" class="tc-input tc-image-input" ';
             echo 'data-setting-id="' . $id . '" ';
             echo 'value="' . $current_value . '" ';
             echo 'placeholder="https://...">';
-
-            // Buttons
             echo '<div class="tc-image-buttons">';
-
-            // Browse from uploads
             echo '<button type="button" class="tc-media-browse-btn" data-target="' . $id . '" title="Browse uploaded files">';
             echo '<i class="fa fa-folder-open"></i> Browse</button>';
-
-            // Upload new
             echo '<button type="button" class="tc-image-btn" data-target="' . $id . '" title="Upload new image">';
             echo '<i class="fa fa-upload"></i> Upload</button>';
-
-            echo '</div>'; // .tc-image-buttons
-
-            // Thumbnail
+            echo '</div>';
             if (!empty($value)) {
                 echo '<div class="tc-image-thumb">';
                 echo '<img src="' . $current_value . '" alt="Preview">';
@@ -493,8 +524,7 @@ case 'editor':
                 echo '<i class="fa fa-times"></i></button>';
                 echo '</div>';
             }
-
-            echo '</div>'; // .tc-image-control
+            echo '</div>';
             break;
     }
 
@@ -528,9 +558,8 @@ function tc_initialize_defaults() {
  * Add floating "Edit Template" button on frontend for logged-in users
  */
 add_action('theme-header', 'tc_add_floating_edit_button');
- 
+
 function tc_add_floating_edit_button() {
-   
     if (!cookie_check()) return;
     if (defined('IN_GS_ADMIN') || strpos($_SERVER['REQUEST_URI'], '/admin/') !== false) return;
     if (isset($_GET['tc_preview']) && $_GET['tc_preview'] == '1') return;
@@ -538,56 +567,30 @@ function tc_add_floating_edit_button() {
     global $SITEURL;
     $customizer_url = $SITEURL . 'admin/load.php?id=' . TC_PLUGIN_ID;
     ?>
-   <style>
-    /* Font Awesome potrzebne na frontendzie */
+    <style>
     @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css');
-
     .tc-floating-edit-btn {
-        position: fixed;
-        left: 0;
-        top: 50%;
-        transform: translateY(-50%);
-        z-index: 99999;
-        background: #1d2327;
-        color: #f0f0f1 !important;
-        border: none;
-        border-radius: 0 4px 4px 0;
-        padding: 12px 10px;
-        box-shadow: 2px 0 8px rgba(0,0,0,0.3);
-        cursor: pointer;
-        font-size: 12px;
-        font-weight: 500;
-        text-decoration: none !important;
-        display: flex;
-        align-items: center;
-        gap: 8px;
+        position: fixed; left: 0; top: 50%; transform: translateY(-50%);
+        z-index: 99999; background: #1d2327; color: #f0f0f1 !important;
+        border: none; border-radius: 0 4px 4px 0; padding: 12px 10px;
+        box-shadow: 2px 0 8px rgba(0,0,0,0.3); cursor: pointer;
+        font-size: 12px; font-weight: 500; text-decoration: none !important;
+        display: flex; align-items: center; gap: 8px;
         transition: background 0.15s, padding-left 0.15s;
-        writing-mode: vertical-rl;
-        text-orientation: mixed;
+        writing-mode: vertical-rl; text-orientation: mixed;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        line-height: 1;
-        letter-spacing: 0.02em;
+        line-height: 1; letter-spacing: 0.02em;
     }
-
     .tc-floating-edit-btn:hover {
-        background: #2271b1;
-        padding-left: 14px;
-        box-shadow: 2px 0 12px rgba(34, 113, 177, 0.4);
+        background: #2271b1; padding-left: 14px;
+        box-shadow: 2px 0 12px rgba(34,113,177,0.4);
         transform: translateY(-50%);
     }
-
-    .tc-floating-edit-btn i {
-        font-size: 13px;
-        line-height: 1;
-    }
-
+    .tc-floating-edit-btn i { font-size: 13px; line-height: 1; }
     @media (max-width: 768px) {
-        .tc-floating-edit-btn {
-            font-size: 11px;
-            padding: 10px 8px;
-        }
+        .tc-floating-edit-btn { font-size: 11px; padding: 10px 8px; }
     }
-</style>
+    </style>
     <a href="<?php echo $customizer_url; ?>" class="tc-floating-edit-btn" title="<?php i18n(TC_PLUGIN_ID . '/BTN_EDIT_TEMPLATE'); ?>">
         <i class="fa fa-paint-brush"></i>
         <span><?php i18n(TC_PLUGIN_ID . '/BTN_EDIT_TEMPLATE'); ?></span>
@@ -597,7 +600,7 @@ function tc_add_floating_edit_button() {
 
 
 /**
- * Restore scroll position in preview mode
+ * FIX: Restore scroll position — usunięto GET params, zostawiono tylko scroll
  */
 add_action('content-top', 'tc_restore_scroll_position');
 
@@ -619,9 +622,7 @@ function tc_restore_scroll_position() {
             if (document.readyState === 'loading') {
                 document.addEventListener('DOMContentLoaded', doScroll);
             }
-            window.addEventListener('load', function() {
-                setTimeout(doScroll, 100);
-            });
+            window.addEventListener('load', function() { setTimeout(doScroll, 100); });
         })();
         </script>
         <?php

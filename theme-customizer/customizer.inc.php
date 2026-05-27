@@ -131,56 +131,54 @@ $nonce    = get_nonce('tc_live_preview');
     <!-- ========== PREVIEW PANEL ========== -->
     <div class="tc-preview-panel">
 
-   <!-- ========== PREVIEW PANEL header ========== -->
-<div class="tc-preview-header">
-    <div class="tc-preview-actions">
-        <div class="tc-device-switcher">
-            <button type="button" class="tc-device-btn active" data-device="desktop" title="Desktop">
-                <i class="fa fa-desktop"></i>
-            </button>
-            <button type="button" class="tc-device-btn" data-device="tablet" title="Tablet">
-                <i class="fa fa-tablet-alt"></i>
-            </button>
-            <button type="button" class="tc-device-btn" data-device="mobile" title="Mobile">
-                <i class="fa fa-mobile-alt"></i>
-            </button>
-        </div>
+        <div class="tc-preview-header">
+            <div class="tc-preview-actions">
+                <div class="tc-device-switcher">
+                    <button type="button" class="tc-device-btn active" data-device="desktop" title="Desktop">
+                        <i class="fa fa-desktop"></i>
+                    </button>
+                    <button type="button" class="tc-device-btn" data-device="tablet" title="Tablet">
+                        <i class="fa fa-tablet-alt"></i>
+                    </button>
+                    <button type="button" class="tc-device-btn" data-device="mobile" title="Mobile">
+                        <i class="fa fa-mobile-alt"></i>
+                    </button>
+                </div>
 
-        <!-- NOWY: selector strony -->
-        <div class="tc-page-selector-wrap">
-            <select id="tc-page-selector" class="tc-page-selector">
-                <option value="<?php echo $site_url; ?>?tc_preview=1">
-                    — <?php echo i18n_r(TC_PLUGIN_ID . '/PAGE_HOME') ?: 'Strona główna'; ?> —
-                </option>
-                <?php
-                global $pagesArray;
-                if (empty($pagesArray)) get_available_pages();
-                if (!empty($pagesArray)):
-                    foreach ($pagesArray as $page):
-                        if (($page['private'] ?? '0') == '1') continue;
-                        $preview_url = $site_url . $page['url'] . '/?tc_preview=1';
-                ?>
-                <option value="<?php echo htmlspecialchars($preview_url); ?>">
-                    <?php echo htmlspecialchars($page['title']); ?>
-                </option>
-                <?php
-                    endforeach;
-                endif;
-                ?>
-            </select>
-        </div>
-    </div>
+                <div class="tc-page-selector-wrap">
+                    <select id="tc-page-selector" class="tc-page-selector">
+                        <option value="<?php echo $site_url; ?>?tc_preview=1">
+                            — <?php echo i18n_r(TC_PLUGIN_ID . '/PAGE_HOME') ?: 'Strona główna'; ?> —
+                        </option>
+                        <?php
+                        global $pagesArray;
+                        if (empty($pagesArray)) get_available_pages();
+                        if (!empty($pagesArray)):
+                            foreach ($pagesArray as $page):
+                                if (($page['private'] ?? '0') == '1') continue;
+                                $preview_url = $site_url . $page['url'] . '/?tc_preview=1';
+                        ?>
+                        <option value="<?php echo htmlspecialchars($preview_url); ?>">
+                            <?php echo htmlspecialchars($page['title']); ?>
+                        </option>
+                        <?php
+                            endforeach;
+                        endif;
+                        ?>
+                    </select>
+                </div>
+            </div>
 
-    <div class="tc-preview-url">
-        <i class="fa fa-eye"></i>
-        <span id="tc-preview-url-text"><?php i18n(TC_PLUGIN_ID . '/PREVIEW_LOADING'); ?></span>
-    </div>
-</div>
+            <div class="tc-preview-url">
+                <i class="fa fa-eye"></i>
+                <span id="tc-preview-url-text"><?php i18n(TC_PLUGIN_ID . '/PREVIEW_LOADING'); ?></span>
+            </div>
+        </div>
 
         <div class="tc-preview-container">
             <div class="tc-preview-wrapper" id="tc-preview-wrapper">
                 <iframe id="tc-preview-iframe"
-                        src="<?php echo $site_url; ?>?tc_preview=1"
+                        src="about:blank"
                         frameborder="0"></iframe>
             </div>
         </div>
@@ -202,10 +200,7 @@ $nonce    = get_nonce('tc_live_preview');
         </div>
 
         <div class="tc-media-modal-search">
-            <input type="text"
-                   id="tc-media-search"
-                   placeholder="Search files..."
-                   class="tc-media-search-input">
+            <input type="text" id="tc-media-search" placeholder="Search files..." class="tc-media-search-input">
         </div>
 
         <div class="tc-media-modal-body" id="tc-media-modal-body">
@@ -217,9 +212,7 @@ $nonce    = get_nonce('tc_live_preview');
         <div class="tc-media-modal-footer">
             <span class="tc-media-selected-name" id="tc-media-selected-name">No file selected</span>
             <div style="display:flex;gap:8px;">
-                <button type="button" class="tc-media-cancel-btn" id="tc-media-cancel-btn">
-                    Cancel
-                </button>
+                <button type="button" class="tc-media-cancel-btn" id="tc-media-cancel-btn">Cancel</button>
                 <button type="button" class="tc-media-select-btn" id="tc-media-select-btn" disabled>
                     <i class="fa fa-check"></i> Select
                 </button>
@@ -227,7 +220,7 @@ $nonce    = get_nonce('tc_live_preview');
         </div>
 
     </div>
-</div><!-- /#tc-media-modal -->
+</div>
 
 <!-- ========== JS CONFIG ========== -->
 <script>
@@ -253,10 +246,10 @@ var tcCustomizer = {
 </script>
 
 <?php
-// admin.js po tcCustomizer i po CKEditor
 echo '<script src="' . $SITEURL . 'plugins/theme-customizer/js/admin.js"></script>';
 ?>
 
+<!-- ========== CKEDITOR INIT ========== -->
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
@@ -266,10 +259,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     CKEDITOR.editorConfig = function (config) {
-        config.allowedContent  = true;
-        config.fillEmptyBlocks = false;
-        config.basicEntities   = false;
-        config.entities        = false;
+        config.allowedContent    = true;
+        config.fillEmptyBlocks   = false;
+        config.basicEntities     = false;
+        config.entities          = false;
         config.disallowedContent = false;
     };
 
@@ -309,29 +302,23 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (typeof tcCustomizer !== 'undefined') {
                         tcCustomizer.settings[settingId] = html;
                     }
-
                     if (typeof window.tcCustomizerInstance !== 'undefined') {
                         window.tcCustomizerInstance.settings[settingId] = html;
                         window.tcCustomizerInstance.markAsChanged();
-
                         clearTimeout(textarea._ckeTimeout);
                         textarea._ckeTimeout = setTimeout(function () {
-                            window.tcCustomizerInstance.applySettingToPreview(settingId, html);
+                            window.tcRefreshPreview();
                         }, 800);
                     }
                 },
                 instanceReady: function (evt) {
-                    var initialValue = textarea.value;
-                    if (initialValue) {
-                        evt.editor.setData(initialValue);
-                    }
+                    if (textarea.value) evt.editor.setData(textarea.value);
                 }
             }
         });
-
     });
 
-    // Sync przed publishem
+    // Sync CKEditor przed publishem
     var publishBtn = document.getElementById('tc-publish-btn');
     if (publishBtn) {
         publishBtn.addEventListener('click', function () {
@@ -344,47 +331,104 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (sid && typeof tcCustomizer !== 'undefined') {
                     tcCustomizer.settings[sid] = html;
                 }
+                if (sid && typeof window.tcCustomizerInstance !== 'undefined') {
+                    window.tcCustomizerInstance.settings[sid] = html;
+                }
             }
         }, true);
     }
-
 });
 </script>
 
+<!-- ========== PREVIEW REFRESH via SESSION ========== -->
 <script>
-// Selector strony podglądu
-var pageSelector = document.getElementById('tc-page-selector');
-var previewIframe = document.getElementById('tc-preview-iframe');
-var previewUrlText = document.getElementById('tc-preview-url-text');
+(function () {
+    var pageSelector   = document.getElementById('tc-page-selector');
+    var previewIframe  = document.getElementById('tc-preview-iframe');
+    var previewUrlText = document.getElementById('tc-preview-url-text');
+    var ajaxUrl        = '<?php echo $ajax_url; ?>';
+    var previewLoaded  = false;
 
-if (pageSelector && previewIframe) {
-
-    // Zapamiętaj aktualny URL podglądu
-    function getCurrentPreviewUrl() {
-        return pageSelector.value;
+    function getCurrentPageUrl() {
+        return pageSelector ? pageSelector.value : '<?php echo $site_url; ?>?tc_preview=1';
     }
 
-    // Aktualizuj iframe przy zmianie strony
-    pageSelector.addEventListener('change', function () {
-        var url = this.value;
-        previewIframe.src = url;
-        if (previewUrlText) {
-            previewUrlText.textContent = this.options[this.selectedIndex].text;
+    function syncCKEditors() {
+        if (typeof CKEDITOR === 'undefined') return;
+        for (var name in CKEDITOR.instances) {
+            if (!CKEDITOR.instances.hasOwnProperty(name)) continue;
+            var editor = CKEDITOR.instances[name];
+            var sid    = editor.element.$.getAttribute('data-setting-id');
+            if (!sid) continue;
+            var html = editor.getData();
+            if (typeof tcCustomizer !== 'undefined') tcCustomizer.settings[sid] = html;
+            if (typeof window.tcCustomizerInstance !== 'undefined') window.tcCustomizerInstance.settings[sid] = html;
         }
-    });
-
-    // Nadpisz applySettingToPreview — reload z zachowaniem strony
-    if (typeof window.tcCustomizerInstance !== 'undefined') {
-        var _origApply = window.tcCustomizerInstance.applySettingToPreview.bind(window.tcCustomizerInstance);
-        window.tcCustomizerInstance.applySettingToPreview = function(id, value) {
-            // Reload iframe z aktualnie wybraną stroną (nie zawsze home)
-            var currentUrl = getCurrentPreviewUrl();
-            if (previewIframe.src !== currentUrl) {
-                previewIframe.src = currentUrl;
-            } else {
-                previewIframe.contentWindow.location.reload();
-            }
-        };
     }
-}
+
+    // FIX: wysyła ustawienia do sesji PHP, potem ładuje iframe
+    window.tcRefreshPreview = function () {
+        syncCKEditors();
+
+        var settings = {};
+        if (typeof window.tcCustomizerInstance !== 'undefined') {
+            settings = window.tcCustomizerInstance.settings;
+        } else if (typeof tcCustomizer !== 'undefined') {
+            settings = tcCustomizer.settings;
+        }
+
+        var formData = new FormData();
+        formData.append('tc_preview_store', '1');
+        for (var key in settings) {
+            if (settings.hasOwnProperty(key)) {
+                formData.append('settings[' + key + ']', settings[key]);
+            }
+        }
+
+        fetch(ajaxUrl, { method: 'POST', body: formData })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.success) {
+                    console.warn('TC Preview store failed:', data);
+                    return;
+                }
+                var url = getCurrentPageUrl();
+                url += (url.indexOf('?') !== -1 ? '&' : '?') + '_t=' + Date.now();
+                previewIframe.src = url;
+                previewLoaded = true;
+            })
+            .catch(function (err) {
+                console.error('TC Preview fetch error:', err);
+            });
+    };
+
+    // Załaduj podgląd przy starcie
+    window.tcRefreshPreview();
+
+    // Zmiana strony w selectorze
+    if (pageSelector) {
+        pageSelector.addEventListener('change', function () {
+            if (previewUrlText) {
+                previewUrlText.textContent = this.options[this.selectedIndex].text;
+            }
+            window.tcRefreshPreview();
+        });
+    }
+
+    // FIX: nadpisz applySettingToPreview z debounce
+    function tryOverrideApply() {
+        if (typeof window.tcCustomizerInstance !== 'undefined') {
+            window.tcCustomizerInstance.applySettingToPreview = function (id, value) {
+                clearTimeout(window._tcPreviewDebounce);
+                window._tcPreviewDebounce = setTimeout(function () {
+                    window.tcRefreshPreview();
+                }, 600);
+            };
+        } else {
+            setTimeout(tryOverrideApply, 200);
+        }
+    }
+    tryOverrideApply();
+
+})();
 </script>
